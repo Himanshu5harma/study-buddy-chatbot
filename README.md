@@ -36,6 +36,23 @@ Run the tests (no API key or network needed; they use a fake LLM):
 pytest
 ```
 
+## Evaluation: how good is the bot?
+
+The bot is scored on 12 metrics (correctness, clarity, tutor behavior, quiz grading, memory, honesty,
+role adherence, rule checks, speed, failure rate, reply length) using **openevals** AI judges and
+21 test conversations:
+
+```powershell
+python -m evals.run
+```
+
+- [evals/README.md](evals/README.md): what each metric means, the **decision log** (what we chose and why), the latest **findings**, and the **enhancement backlog** driven by the metrics
+- [evals/reports/HISTORY.md](evals/reports/HISTORY.md): scores of every run over time
+
+**Latest (partial baseline):** correctness 100%, tutor behavior 4.8/5, quiz grading 100%, first word in 1.0s.
+Main weakness: explanations for beginners are too long and technical (clarity 3/5 on that case).
+The free OpenRouter tier allows only ~50 requests a day, which limits both evals and real use.
+
 ## Project layout: where each LangChain concept lives
 
 | File | What it does | LangChain concept |
@@ -48,6 +65,7 @@ pytest
 | `app/main.py` | REST API + streaming endpoint | n/a |
 | `ui/streamlit_app.py` | Chat UI, talks to the API over HTTP | n/a |
 | `tests/` | API and memory tests | **Fake chat models** for testing |
+| `evals/` | Quality evaluation and reports | **openevals** LLM-as-judge, `with_structured_output` |
 
 ## Things to try next (to learn more LangChain)
 
