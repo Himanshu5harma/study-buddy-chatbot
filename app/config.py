@@ -20,9 +20,9 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     # Free models end in ":free". Availability changes, so check
     # https://openrouter.ai/models?q=free and update these in .env if needed.
-    llm_model: str = "meta-llama/llama-3.3-70b-instruct:free"
+    llm_model: str = "nvidia/nemotron-3-ultra-550b-a55b:free"
     # Used automatically if the primary model errors (rate limits are common on free tiers).
-    llm_fallback_model: str | None = "mistralai/mistral-small-3.2-24b-instruct:free"
+    llm_fallback_model: str | None = "nvidia/nemotron-3.5-lightning:free"
     llm_temperature: float = Field(0.4, ge=0.0, le=2.0)
     llm_max_tokens: int = Field(1024, gt=0)
     llm_timeout_seconds: float = 60.0

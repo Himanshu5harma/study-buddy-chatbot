@@ -17,25 +17,31 @@ from app.config import Settings
 
 
 def _make_model(settings: Settings, model_name: str) -> ChatOpenAI:
+    """Create one OpenRouter chat model with our settings.
+
+    Args:
+        settings: App settings (API key, temperature, timeouts...).
+        model_name: OpenRouter model id, e.g. "nvidia/nemotron-3-ultra-550b-a55b:free".
+    """
     return ChatOpenAI(
         model=model_name,
         api_key=settings.openrouter_api_key,
         base_url=settings.openrouter_base_url,
-        temperature=settings.llm_temperature,
-        max_tokens=settings.llm_max_tokens,
+        temperature=settings.llm_temperature,  # 0 = focused, higher = more creative
+        max_tokens=settings.llm_max_tokens,  # upper limit on answer length
         timeout=settings.llm_timeout_seconds,
         max_retries=settings.llm_max_retries,  # retries on 429 / 5xx / network errors
         streaming=True,
-        # Optional headers OpenRouter uses to identify your app on its dashboard.
+        # Optional header OpenRouter uses to identify your app on its dashboard.
         default_headers={"X-Title": "Study Buddy Chatbot"},
     )
 
 
 def build_chat_model(settings: Settings) -> BaseChatModel | Runnable:
-    """Primary model, with an automatic fallback model if one is configured.
+    """Return the model the app uses: the primary model, plus a backup if configured.
 
     LangChain concept: `.with_fallbacks()` wraps a Runnable so that if it
-    raises, the next Runnable in the list is tried with the same input.
+    raises an error, the next Runnable in the list is tried with the same input.
     """
     primary = _make_model(settings, settings.llm_model)
     if settings.llm_fallback_model:

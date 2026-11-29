@@ -23,6 +23,13 @@ Formatting: use Markdown. Keep answers focused; prefer short paragraphs and bull
 
 
 def build_prompt() -> ChatPromptTemplate:
+    """Create the prompt template sent to the model on every turn.
+
+    The final list of messages looks like:
+        1. system  -> the Study Buddy instructions above
+        2. history -> earlier messages of this conversation (filled in from memory)
+        3. human   -> the user's new message (the `{input}` variable)
+    """
     return ChatPromptTemplate.from_messages(
         [
             ("system", STUDY_BUDDY_SYSTEM_PROMPT),

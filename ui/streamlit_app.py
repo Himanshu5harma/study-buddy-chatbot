@@ -26,6 +26,11 @@ session_id = st.query_params["sid"]
 
 
 def load_history() -> list[dict]:
+    """Fetch this conversation's saved messages from the backend.
+
+    Streamlit re-runs the whole script on every interaction, so we reload the
+    history from the API each time and redraw the chat from it.
+    """
     try:
         r = httpx.get(f"{API_URL}/sessions/{session_id}/history", timeout=10)
         r.raise_for_status()
@@ -36,6 +41,10 @@ def load_history() -> list[dict]:
 
 
 def stream_answer(message: str):
+    """Send the message to the backend and yield the reply text as it arrives.
+
+    `st.write_stream` consumes this generator and shows the text growing live.
+    """
     with httpx.stream(
         "POST",
         f"{API_URL}/chat/stream",

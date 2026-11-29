@@ -27,8 +27,23 @@ logger = logging.getLogger(__name__)
 
 
 class ChatService:
+    """Answers a user's message using the LLM plus that user's conversation history.
+
+    The API layer (main.py) only calls this class; it never touches LangChain
+    directly. That keeps all the AI logic in one place.
+    """
+
     def __init__(self, model: BaseChatModel | Runnable, store: SQLiteStore, max_history_tokens: int):
+        """Build the LangChain chain and the history trimmer.
+
+        Args:
+            model: The chat model to use (the real OpenRouter model, or a fake one in tests).
+            store: Where conversations are saved.
+            max_history_tokens: Roughly how much past conversation to send to the
+                model each time. Older messages beyond this are left out.
+        """
         self._store = store
+        # The chain: fill the prompt -> call the model -> extract the text.
         self._chain = build_prompt() | model | StrOutputParser()
         # Keep the most recent messages that fit the token budget. Trimming
         # always starts on a human message so the history stays well-formed.
@@ -42,29 +57,46 @@ class ChatService:
         )
 
     def get_history(self, session_id: str) -> list[BaseMessage]:
+        """Return the full saved conversation for a session, oldest first."""
         return self._store.history(session_id).messages
 
     def clear_history(self, session_id: str) -> None:
+        """Delete a session's conversation so the bot starts fresh."""
         self._store.history(session_id).clear()
 
     def _prepare(self, session_id: str, user_input: str) -> dict:
+        """Build the input for the chain: trimmed history + the new message.
+
+        The returned dict's keys match the variables in the prompt template
+        (`history` and `input` in prompts.py).
+        """
         history = self._trimmer.invoke(self.get_history(session_id))
         return {"history": history, "input": user_input}
 
     def _save(self, session_id: str, user_input: str, answer: str) -> None:
-        # Save only after a successful answer, so failed calls don't leave a
-        # dangling question in the history.
+        """Store the user's question and the bot's answer in the conversation.
+
+        Called only after a successful answer, so failed calls don't leave a
+        dangling question in the history.
+        """
         self._store.history(session_id).add_messages([HumanMessage(user_input), AIMessage(answer)])
 
     async def chat(self, session_id: str, user_input: str) -> str:
-        """Return the full answer in one go."""
+        """Get the complete answer in one go (used by POST /chat).
+
+        Steps: load + trim history -> run the chain -> save both messages -> return the answer.
+        """
         answer = await self._chain.ainvoke(self._prepare(session_id, user_input))
         self._save(session_id, user_input, answer)
         logger.info("session=%s answered (%d chars)", session_id, len(answer))
         return answer
 
     async def stream(self, session_id: str, user_input: str) -> AsyncIterator[str]:
-        """Yield the answer token-by-token as the model generates it."""
+        """Yield the answer piece by piece as the model writes it (used by POST /chat/stream).
+
+        Each chunk is sent to the caller immediately. The chunks are also
+        collected, and once the answer is complete it is saved to history.
+        """
         parts: list[str] = []
         async for chunk in self._chain.astream(self._prepare(session_id, user_input)):
             parts.append(chunk)

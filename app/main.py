@@ -39,6 +39,11 @@ def create_app(settings: Settings | None = None, chat_service: ChatService | Non
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        """Runs once at startup (before `yield`) and once at shutdown (after `yield`).
+
+        Startup: open the database and build the ChatService (model + memory).
+        Shutdown: close the database.
+        """
         store = None
         if chat_service is None:
             store = SQLiteStore(settings.database_path)
@@ -59,19 +64,26 @@ def create_app(settings: Settings | None = None, chat_service: ChatService | Non
     )
 
     def service(request: Request) -> ChatService:
+        """Dependency: give an endpoint the shared ChatService created at startup."""
         return request.app.state.chat
 
     def check_length(req: ChatRequest) -> ChatRequest:
+        """Dependency: reject messages longer than MAX_MESSAGE_CHARS with HTTP 413."""
         if len(req.message) > settings.max_message_chars:
             raise HTTPException(413, f"Message too long (max {settings.max_message_chars} characters).")
         return req
 
     @app.get("/health")
     async def health() -> dict:
+        """Simple check that the server is up (useful for monitoring and deployments)."""
         return {"status": "ok"}
 
     @app.post("/chat", response_model=ChatResponse)
     async def chat(req: ChatRequest = Depends(check_length), svc: ChatService = Depends(service)):
+        """Send a message and get the full answer back as JSON.
+
+        Returns 502 if the AI model fails (e.g. rate limit or model unavailable).
+        """
         try:
             answer = await svc.chat(req.session_id, req.message)
         except Exception:
@@ -81,7 +93,13 @@ def create_app(settings: Settings | None = None, chat_service: ChatService | Non
 
     @app.post("/chat/stream")
     async def chat_stream(req: ChatRequest = Depends(check_length), svc: ChatService = Depends(service)):
+        """Send a message and receive the answer as a live text stream (word by word).
+
+        This is what the Streamlit UI uses, so replies appear as they're written.
+        """
+
         async def generate() -> AsyncIterator[str]:
+            """Pass each chunk from the ChatService straight to the HTTP response."""
             try:
                 async for chunk in svc.stream(req.session_id, req.message):
                     yield chunk
@@ -97,6 +115,7 @@ def create_app(settings: Settings | None = None, chat_service: ChatService | Non
     async def history(
         session_id: str = Path(..., pattern=SESSION_ID_PATTERN), svc: ChatService = Depends(service)
     ):
+        """Return all saved messages of a conversation (the UI uses this to redraw the chat)."""
         messages = [
             HistoryMessage(role="user" if isinstance(m, HumanMessage) else "assistant", content=str(m.content))
             for m in svc.get_history(session_id)
@@ -105,6 +124,7 @@ def create_app(settings: Settings | None = None, chat_service: ChatService | Non
 
     @app.delete("/sessions/{session_id}", status_code=204)
     async def clear(session_id: str = Path(..., pattern=SESSION_ID_PATTERN), svc: ChatService = Depends(service)):
+        """Delete a conversation's history (the "New conversation" button)."""
         svc.clear_history(session_id)
 
     return app
